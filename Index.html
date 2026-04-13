@@ -1,0 +1,386 @@
+/**
+ * ============================================================================
+ * SAI BMN - FRONTEND NEXT.JS (PETUGAS SENSUS)
+ * Note: Replace GAS_URL with your actual Web App URL after deployment.
+ * ============================================================================
+ */
+import React, { useState, useRef, useEffect } from 'react';
+
+// SET THIS TO YOUR GOOGLE APPS SCRIPT WEB APP URL
+const GAS_URL = "https://script.google.com/macros/s/AKfycbwbTutzexONjT7Lh2Lg16QcQkZbg0p5kMPptCsF2jz3A_AW8kUeccBQ6-xvMpsyUxxm/exec";
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('NUP');
+  const [toasts, setToasts] = useState([]);
+
+  const addToast = (msg, type = 'success') => {
+    const id = Date.now();
+    setToasts((prev) => [...prev, { id, msg, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4000);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans p-4 md:p-8">
+      {/* Toast Container */}
+      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2">
+        {toasts.map((toast) => (
+          <div key={toast.id} className={`px-4 py-3 rounded-lg shadow-lg text-white text-sm font-medium transition-all ${toast.type === 'success' ? 'bg-green-600' : 'bg-red-600'}`}>
+            {toast.msg}
+          </div>
+        ))}
+      </div>
+
+      <div className="max-w-2xl mx-auto">
+        <header className="mb-8 text-center">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Portal Sensus BMN</h1>
+          <p className="text-slate-500 text-sm mt-1">Sistem Aplikasi Inventaris Barang Milik Negara</p>
+        </header>
+
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          {/* Tabs */}
+          <div className="flex border-b border-slate-200">
+            <button
+              className={`flex-1 py-4 text-sm font-medium transition-colors ${activeTab === 'NUP' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}
+              onClick={() => setActiveTab('NUP')}
+            >
+              BMN Ber-NUP
+            </button>
+            <button
+              className={`flex-1 py-4 text-sm font-medium transition-colors ${activeTab === 'NON_NUP' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}
+              onClick={() => setActiveTab('NON_NUP')}
+            >
+              BMN Non-NUP
+            </button>
+          </div>
+
+          <div className="p-6 md:p-8">
+            {activeTab === 'NUP' ? <FormBMNNup addToast={addToast} /> : <FormBMNNonNup addToast={addToast} />}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- KOMPONEN KAMERA ---
+function CameraInput({ photoBase64, setPhotoBase64, addToast }) {
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [stream, setStream] = useState(null);
+
+  const startCamera = async () => {
+    setIsCameraOpen(true);
+    try {
+      // Memprioritaskan kamera belakang (environment)
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' }
+      });
+      setStream(mediaStream);
+      if (videoRef.current) {
+        videoRef.current.srcObject = mediaStream;
+      }
+    } catch (err) {
+      console.error("Error accessing camera", err);
+      addToast("Gagal mengakses kamera. Pastikan perangkat memiliki kamera dan izin diberikan.", "error");
+      setIsCameraOpen(false);
+    }
+  };
+
+  const stopCamera = () => {
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      setStream(null);
+    }
+    setIsCameraOpen(false);
+  };
+
+  const capturePhoto = () => {
+    if (videoRef.current && canvasRef.current) {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      // Set dimensi kanvas sesuai video
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      // Konversi ke base64 (Kualitas 0.8 untuk kompresi)
+      const base64 = canvas.toDataURL('image/jpeg', 0.8);
+      setPhotoBase64(base64);
+      stopCamera();
+    }
+  };
+
+  // Bersihkan stream kamera saat komponen unmount
+  useEffect(() => {
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [stream]);
+
+  if (photoBase64) {
+    return (
+      <div>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Foto Barang Aktual</label>
+        <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-slate-100">
+          <img src={photoBase64} alt="Captured" className="w-full h-auto object-cover max-h-72" />
+          <button
+            type="button"
+            onClick={() => setPhotoBase64('')}
+            className="absolute top-2 right-2 bg-red-600/90 backdrop-blur text-white px-3 py-1.5 text-sm rounded-lg shadow hover:bg-red-700 transition"
+          >
+            Hapus & Foto Ulang
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <label className="block text-sm font-medium text-slate-700 mb-1">Foto Barang Aktual</label>
+      {!isCameraOpen ? (
+        <button
+          type="button"
+          onClick={startCamera}
+          className="w-full py-4 bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl text-slate-600 font-medium hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition flex items-center justify-center gap-2"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 256 256"><path d="M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,80h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z"></path></svg>
+          Buka Kamera & Ambil Foto
+        </button>
+      ) : (
+        <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-black">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            className="w-full h-auto min-h-[250px] object-cover"
+          />
+          <canvas ref={canvasRef} className="hidden" />
+          <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-4">
+            <button
+              type="button"
+              onClick={stopCamera}
+              className="px-4 py-2 bg-slate-600/80 backdrop-blur text-white rounded-lg shadow hover:bg-slate-700 transition"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={capturePhoto}
+              className="px-5 py-2 bg-blue-600 text-white font-medium rounded-lg shadow-lg hover:bg-blue-700 transition flex items-center gap-2"
+            >
+              <div className="w-4 h-4 rounded-full bg-white"></div>
+              Ambil Foto
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- FORM NUP ---
+function FormBMNNup({ addToast }) {
+  const [formData, setFormData] = useState({ JENIS_BMN: 'NUP', KD_BARANG: '', NUP: '', NM_BARANG: '', MERK: '', TIPE: '', LOK_RUANG: '', LOK_RUANG_BARU: '', KONDISI: 'BAIK', NM_PETUGAS: '' });
+  const [photoBase64, setPhotoBase64] = useState('');
+  const [loadingSearch, setLoadingSearch] = useState(false);
+  const [loadingSubmit, setLoadingSubmit] = useState(false);
+
+  const handleSearch = async () => {
+    if (!formData.KD_BARANG || !formData.NUP) {
+      addToast('Kode Barang dan NUP wajib diisi!', 'error');
+      return;
+    }
+    setLoadingSearch(true);
+    try {
+      const url = `${GAS_URL}?action=getReferensi&kdBarang=${encodeURIComponent(formData.KD_BARANG)}&nup=${encodeURIComponent(formData.NUP)}`;
+      const res = await fetch(url);
+      const json = await res.json();
+      if (json.success) {
+        setFormData(prev => ({
+          ...prev,
+          NM_BARANG: json.data.NM_BARANG, MERK: json.data.MERK, TIPE: json.data.TIPE, LOK_RUANG: json.data.LOK_RUANG
+        }));
+        addToast('Data referensi ditemukan!');
+      } else {
+        addToast(json.message, 'error');
+      }
+    } catch (err) {
+      addToast('Koneksi ke server gagal.', 'error');
+    }
+    setLoadingSearch(false);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!formData.NM_BARANG || !photoBase64 || !formData.NM_PETUGAS) {
+      addToast('Mohon lengkapi semua field dan foto!', 'error');
+      return;
+    }
+    setLoadingSubmit(true);
+    try {
+      const payload = { ...formData, action: 'submitSensus', URL_FOTO: photoBase64 };
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        mode: 'cors',
+        headers: { 'Content-Type': 'text/plain' }, // Using text/plain avoids CORS preflight issues on standard fetch
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (json.success) {
+        addToast('Data sensus berhasil disubmit!');
+        setFormData({ JENIS_BMN: 'NUP', KD_BARANG: '', NUP: '', NM_BARANG: '', MERK: '', TIPE: '', LOK_RUANG: '', LOK_RUANG_BARU: '', KONDISI: 'BAIK', NM_PETUGAS: '' });
+        setPhotoBase64('');
+      } else {
+        addToast(json.message, 'error');
+      }
+    } catch (err) {
+      addToast('Terjadi kesalahan pengiriman data.', 'error');
+    }
+    setLoadingSubmit(false);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="flex flex-col md:flex-row gap-4">
+        <div className="flex-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">Kode Barang</label>
+          <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.KD_BARANG} onChange={e => setFormData({ ...formData, KD_BARANG: e.target.value })} placeholder="Cth: 3.02.01.01.001" required />
+        </div>
+        <div className="flex-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">NUP</label>
+          <div className="flex gap-2">
+            <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.NUP} onChange={e => setFormData({ ...formData, NUP: e.target.value })} placeholder="Cth: 1" required />
+            <button type="button" onClick={handleSearch} disabled={loadingSearch} className="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition disabled:opacity-50">
+              {loadingSearch ? '...' : 'Cari'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {formData.NM_BARANG && (
+        <div className="p-4 bg-blue-50 rounded-lg border border-blue-100 text-sm space-y-2">
+          <p><strong>Nama:</strong> {formData.NM_BARANG}</p>
+          <p><strong>Merk/Tipe:</strong> {formData.MERK || '-'} / {formData.TIPE || '-'}</p>
+          <p><strong>Lokasi Awal:</strong> {formData.LOK_RUANG}</p>
+        </div>
+      )}
+
+      <hr className="border-slate-200" />
+
+      <div>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Lokasi Ruang Aktual (Baru)</label>
+        <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.LOK_RUANG_BARU} onChange={e => setFormData({ ...formData, LOK_RUANG_BARU: e.target.value })} placeholder="Lokasi ditemukan..." required />
+      </div>
+
+      <div className="flex flex-col md:flex-row gap-4">
+        <div className="flex-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">Kondisi</label>
+          <select className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.KONDISI} onChange={e => setFormData({ ...formData, KONDISI: e.target.value })}>
+            <option value="BAIK">BAIK</option>
+            <option value="RUSAK RINGAN">RUSAK RINGAN</option>
+            <option value="RUSAK BERAT">RUSAK BERAT</option>
+            <option value="HILANG">HILANG</option>
+          </select>
+        </div>
+        <div className="flex-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">Nama Petugas</label>
+          <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.NM_PETUGAS} onChange={e => setFormData({ ...formData, NM_PETUGAS: e.target.value })} placeholder="Nama anda..." required />
+        </div>
+      </div>
+
+      <CameraInput photoBase64={photoBase64} setPhotoBase64={setPhotoBase64} addToast={addToast} />
+
+      <button type="submit" disabled={loadingSubmit} className="w-full py-3 mt-4 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 transition shadow-sm disabled:opacity-50 flex items-center justify-center">
+        {loadingSubmit ? 'Menyimpan...' : 'Submit Data Sensus'}
+      </button>
+    </form>
+  );
+}
+
+// --- FORM NON NUP ---
+function FormBMNNonNup({ addToast }) {
+  const [formData, setFormData] = useState({ JENIS_BMN: 'NON NUP', NM_BARANG: '', MERK: '', TIPE: '', LOK_RUANG_BARU: '', KONDISI: 'BAIK', NM_PETUGAS: '' });
+  const [photoBase64, setPhotoBase64] = useState('');
+  const [loadingSubmit, setLoadingSubmit] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!formData.NM_BARANG || !photoBase64 || !formData.NM_PETUGAS) {
+      addToast('Mohon lengkapi field penting dan foto!', 'error');
+      return;
+    }
+    setLoadingSubmit(true);
+    try {
+      const payload = { ...formData, action: 'submitSensus', URL_FOTO: photoBase64 };
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        mode: 'cors',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (json.success) {
+        addToast('Data sensus NON-NUP berhasil disubmit!');
+        setFormData({ JENIS_BMN: 'NON NUP', NM_BARANG: '', MERK: '', TIPE: '', LOK_RUANG_BARU: '', KONDISI: 'BAIK', NM_PETUGAS: '' });
+        setPhotoBase64('');
+      } else {
+        addToast(json.message, 'error');
+      }
+    } catch (err) {
+      addToast('Terjadi kesalahan pengiriman data.', 'error');
+    }
+    setLoadingSubmit(false);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Nama Barang</label>
+        <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.NM_BARANG} onChange={e => setFormData({ ...formData, NM_BARANG: e.target.value })} placeholder="Cth: Meja Rapat" required />
+      </div>
+
+      <div className="flex flex-col md:flex-row gap-4">
+        <div className="flex-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">Merk (Opsional)</label>
+          <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.MERK} onChange={e => setFormData({ ...formData, MERK: e.target.value })} />
+        </div>
+        <div className="flex-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">Tipe (Opsional)</label>
+          <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.TIPE} onChange={e => setFormData({ ...formData, TIPE: e.target.value })} />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Lokasi Ruang</label>
+        <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.LOK_RUANG_BARU} onChange={e => setFormData({ ...formData, LOK_RUANG_BARU: e.target.value })} placeholder="Lokasi ditemukan..." required />
+      </div>
+
+      <div className="flex flex-col md:flex-row gap-4">
+        <div className="flex-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">Kondisi</label>
+          <select className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.KONDISI} onChange={e => setFormData({ ...formData, KONDISI: e.target.value })}>
+            <option value="BAIK">BAIK</option>
+            <option value="RUSAK RINGAN">RUSAK RINGAN</option>
+            <option value="RUSAK BERAT">RUSAK BERAT</option>
+          </select>
+        </div>
+        <div className="flex-1">
+          <label className="block text-sm font-medium text-slate-700 mb-1">Nama Petugas</label>
+          <input type="text" className="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.NM_PETUGAS} onChange={e => setFormData({ ...formData, NM_PETUGAS: e.target.value })} required />
+        </div>
+      </div>
+
+      <CameraInput photoBase64={photoBase64} setPhotoBase64={setPhotoBase64} addToast={addToast} />
+
+      <button type="submit" disabled={loadingSubmit} className="w-full py-3 mt-4 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 transition shadow-sm disabled:opacity-50 flex items-center justify-center">
+        {loadingSubmit ? 'Menyimpan...' : 'Submit Data Sensus'}
+      </button>
+    </form>
+  );
+}
